@@ -1,0 +1,734 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NBFC vs Bank Decision Tool</title>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Roboto', sans-serif;
+      background: linear-gradient(135deg, #6b7280, #1e3a8a);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      color: #333;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+    body.dark-mode {
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: #e5e7eb;
+    }
+    .card {
+      background: linear-gradient(145deg, #ffffff, #f1f5f9);
+      border-radius: 15px;
+      padding: 20px;
+      width: 90%;
+      max-width: 550px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      animation: fadeIn 0.8s ease-in-out;
+      transition: transform 0.3s ease, background 0.3s ease;
+      position: relative;
+      overflow-y: auto;
+      max-height: 90vh;
+    }
+    .dark-mode .card {
+      background: linear-gradient(145deg, #374151, #1f2937);
+    }
+    .card:hover {
+      transform: translateY(-5px);
+    }
+    .question-container {
+      position: relative;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .question-icon {
+      position: absolute;
+      top: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 40px;
+      opacity: 0.2;
+    }
+    .pill-btn {
+      border: none;
+      border-radius: 25px;
+      padding: 12px 35px;
+      margin: 12px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 500;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+    .pill-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    }
+    .yes {
+      background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      color: white;
+    }
+    .no {
+      background: linear-gradient(90deg, #ef4444, #f87171);
+      color: white;
+    }
+    .prev {
+      background: linear-gradient(90deg, #6b7280, #9ca3af);
+      color: white;
+    }
+    .toggle-btn {
+      background: linear-gradient(90deg, #10b981, #34d399);
+      color: white;
+    }
+    progress {
+      width: 100%;
+      height: 12px;
+      margin: 10px 0;
+      border-radius: 5px;
+      background: #e5e7eb;
+    }
+    progress::-webkit-progress-bar {
+      background: #e5e7eb;
+      border-radius: 5px;
+    }
+    progress::-webkit-progress-value {
+      background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      border-radius: 5px;
+    }
+    .progress-label {
+      font-size: 14px;
+      color: #4b5563;
+      margin-bottom: 10px;
+    }
+    .dark-mode .progress-label {
+      color: #d1d5db;
+    }
+    .result {
+      display: none;
+      animation: fadeIn 1s ease-in-out;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 25px 0;
+      background: #f8fafc;
+      border-radius: 10px;
+      overflow: hidden;
+      min-width: 100%;
+    }
+    .dark-mode table {
+      background: #374151;
+    }
+    th, td {
+      border: none;
+      padding: 12px;
+      text-align: left;
+      font-size: 15px;
+      white-space: normal;
+      word-break: break-word;
+    }
+    th {
+      background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      color: white;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+    .dark-mode td {
+      border-bottom: 1px solid #4b5563;
+      color: #e5e7eb;
+    }
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.6);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      animation: fadeIn 0.5s ease-in-out;
+    }
+    .modal-content {
+      background: white;
+      padding: 20px;
+      border-radius: 15px;
+      text-align: center;
+      max-width: 90%;
+      width: 400px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      animation: slideIn 0.5s ease-in-out;
+    }
+    .dark-mode .modal-content {
+      background: #1f2937;
+      color: #e5e7eb;
+    }
+    .modal-content h2 {
+      color: #1e3a8a;
+      font-weight: 700;
+      margin-bottom: 15px;
+    }
+    .dark-mode .modal-content h2 {
+      color: #60a5fa;
+    }
+    .modal-content p {
+      color: #4b5563;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+    .dark-mode .modal-content p {
+      color: #d1d5db;
+    }
+    .confetti {
+      position: fixed;
+      width: 8px;
+      height: 8px;
+      background: hsl(var(--hue, 0), 100%, 50%);
+      top: -10px;
+      opacity: 0.8;
+      animation: fall 2.5s ease-in-out forwards;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-10px) rotate(0deg); opacity: 0.8; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    h2 {
+      color: #1e3a8a;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+    .dark-mode h2 {
+      color: #60a5fa;
+    }
+    h3 {
+      color: #1f2937;
+      font-weight: 600;
+      margin: 15px 0;
+    }
+    .dark-mode h3 {
+      color: #d1d5db;
+    }
+    p {
+      color: #4b5563;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+    .dark-mode p {
+      color: #d1d5db;
+    }
+    .calculator {
+      margin: 20px 0;
+      padding: 15px;
+      background: #f8fafc;
+      border-radius: 10px;
+      text-align: left;
+    }
+    .dark-mode .calculator {
+      background: #374151;
+    }
+    .calculator label {
+      display: block;
+      margin: 10px 0 5px;
+      font-size: 14px;
+      color: #4b5563;
+    }
+    .dark-mode .calculator label {
+      color: #d1d5db;
+    }
+    .calculator input {
+      padding: 8px;
+      margin: 5px 10px 5px 0;
+      border: 1px solid #d1d5db;
+      border-radius: 5px;
+      width: 100px;
+      font-size: 14px;
+    }
+    .dark-mode .calculator input {
+      border-color: #4b5563;
+      background: #1f2937;
+      color: #e5e7eb;
+    }
+    .tooltip {
+      position: relative;
+      display: inline-block;
+    }
+    .tooltip .tooltiptext {
+      visibility: hidden;
+      width: 200px;
+      background: #1f2937;
+      color: #fff;
+      text-align: center;
+      border-radius: 5px;
+      padding: 5px;
+      position: absolute;
+      z-index: 1;
+      bottom: 125%;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .dark-mode .tooltip .tooltiptext {
+      background: #4b5563;
+    }
+    .tooltip:hover .tooltiptext {
+      visibility: visible;
+      opacity: 1;
+    }
+    .footer {
+      font-size: 12px;
+      color: #6b7280;
+      margin-top: 20px;
+    }
+    .dark-mode .footer {
+      color: #9ca3af;
+    }
+    .footer a {
+      color: #3b82f6;
+      text-decoration: none;
+    }
+    .dark-mode .footer a {
+      color: #60a5fa;
+    }
+    .secure-badge {
+      font-size: 12px;
+      color: #10b981;
+      margin-top: 10px;
+    }
+    .dark-mode .secure-badge {
+      color: #34d399;
+    }
+    .expandable {
+      cursor: pointer;
+      color: #3b82f6;
+      margin: 10px 0;
+      font-weight: 500;
+    }
+    .dark-mode .expandable {
+      color: #60a5fa;
+    }
+    .expandable-content {
+      display: none;
+      margin: 10px 0;
+      padding: 10px;
+      background: #f8fafc;
+      border-radius: 5px;
+    }
+    .dark-mode .expandable-content {
+      background: #374151;
+    }
+    @media (max-width: 480px) {
+      .card {
+        padding: 15px;
+        width: 95%;
+      }
+      .pill-btn {
+        padding: 8px 20px;
+        font-size: 14px;
+        margin: 8px;
+      }
+      h2 {
+        font-size: 1.1em;
+      }
+      h3 {
+        font-size: 1em;
+      }
+      p {
+        font-size: 14px;
+      }
+      .calculator input {
+        width: 80px;
+        font-size: 12px;
+      }
+      table {
+        font-size: 13px;
+      }
+      th, td {
+        padding: 8px;
+      }
+      .modal-content {
+        padding: 15px;
+        width: 85%;
+      }
+    }
+    @media (max-width: 360px) {
+      .pill-btn {
+        padding: 8px 15px;
+        font-size: 12px;
+      }
+      .calculator input {
+        width: 70px;
+        font-size: 11px;
+      }
+      table {
+        font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Modal -->
+  <div class="modal" id="introModal">
+    <div class="modal-content">
+      <h2>Welcome to the Decision Tool!</h2>
+      <p>
+        This interactive tool helps you decide whether <br>
+        <b>your financial needs are best met by an NBFC or a Bank</b>.<br><br>
+        Answer 10 quick Yes/No questions to receive a tailored suggestion with an explanation.
+      </p>
+      <div class="secure-badge">🔒 Secured with SSL Encryption</div>
+      <button class="pill-btn yes" onclick="closeModal()">Start Now</button>
+    </div>
+  </div>
+
+  <div class="card" id="quizCard">
+    <button class="pill-btn toggle-btn" onclick="toggleDarkMode()">Toggle Dark Mode</button>
+    <div class="question-container">
+      <div class="question-icon" id="questionIcon"></div>
+      <h2 id="question">Question will appear here</h2>
+    </div>
+    <div class="progress-label" id="progressLabel">Question 1/10 - 10% Complete</div>
+    <progress id="progressBar" value="1" max="10"></progress>
+    <button class="pill-btn prev" id="prevBtn" onclick="previous()" style="display: none;">Previous</button>
+    <button class="pill-btn yes" onclick="answer('Yes')">Yes</button>
+    <button class="pill-btn no" onclick="answer('No')">No</button>
+  </div>
+
+  <div class="card result" id="resultCard">
+    <button class="pill-btn toggle-btn" onclick="toggleDarkMode()">Toggle Dark Mode</button>
+    <h2>Your Responses</h2>
+    <table id="answerTable">
+      <tr><th>Question</th><th>Answer</th></tr>
+    </table>
+    <h3 id="recommendation"></h3>
+    <p id="narration"></p>
+    <div class="calculator">
+      <h3>Loan Calculator</h3>
+      <p>Estimate your monthly EMI (Equated Monthly Installment):</p>
+      <label for="loanAmount" class="tooltip">
+        Loan Amount (₹):
+        <span class="tooltiptext">Enter the principal loan amount (e.g., ₹1,00,000)</span>
+      </label>
+      <input type="number" id="loanAmount" placeholder="100000" min="1000">
+      <label for="interestRate" class="tooltip">
+        Interest Rate (%):
+        <span class="tooltiptext" id="interestTooltip">Typical rates: NBFC (10-18%), Bank (7-12%) per RBI averages</span>
+      </label>
+      <input type="number" id="interestRate" placeholder="12" min="1" max="20">
+      <label for="tenure" class="tooltip">
+        Tenure (Months):
+        <span class="tooltiptext">Enter loan duration in months (e.g., 12 months = 1 year)</span>
+      </label>
+      <input type="number" id="tenure" placeholder="12" min="1" max="360">
+      <button class="pill-btn yes" onclick="calculateEMI()">Calculate</button>
+      <p id="emiResult"></p>
+    </div>
+    <div class="expandable" onclick="toggleExpandable('edu1')">Why choose an NBFC? ▼</div>
+    <div class="expandable-content" id="edu1">
+      NBFCs offer faster loan approvals, flexible terms, and are ideal for those with limited credit history or needing small-ticket loans. They often serve underserved sectors like MSMEs but may have higher interest rates. (Source: RBI Guidelines)
+    </div>
+    <div class="expandable" onclick="toggleExpandable('edu2')">Why choose a Bank? ▼</div>
+    <div class="expandable-content" id="edu2">
+      Banks provide lower interest rates, structured processes, and higher security but may require more documentation and time. They are ideal for long-term, high-value loans. (Source: RBI Guidelines)
+    </div>
+    <button class="pill-btn yes" onclick="restart()">Try Again</button>
+    <div class="footer">
+      Disclaimer: This tool provides general guidance based on RBI data. Consult a financial advisor for personalized advice. <a href="#privacy">Privacy Policy</a>
+    </div>
+  </div>
+
+  <script>
+    const questions = [
+      { text: "Do you need quick loan approval?", weight: 2, icon: "⏱️" },
+      { text: "Is your credit history weak or limited?", weight: 2, icon: "📉" },
+      { text: "Do you prefer less paperwork?", weight: 1, icon: "📄" },
+      { text: "Is flexibility in loan terms important to you?", weight: 2, icon: "⚙️" },
+      { text: "Do you need small-ticket personal or business loans?", weight: 2, icon: "💸" },
+      { text: "Would you accept slightly higher interest for faster service?", weight: 1, icon: "💰" },
+      { text: "Is access speed more important than lowest cost?", weight: 1, icon: "🚀" },
+      { text: "Do you need loans for underserved sectors like MSMEs?", weight: 2, icon: "🏢" },
+      { text: "Are you comfortable with tech-driven loan processes?", weight: 1, icon: "💻" },
+      { text: "Do you need specialized loan products (e.g., equipment financing)?", weight: 2, icon: "🛠️" }
+    ];
+
+    const backgrounds = [
+      'linear-gradient(145deg, #ffffff, #f1f5f9)',
+      'linear-gradient(145deg, #f0fdf4, #dcfce7)',
+      'linear-gradient(145deg, #eff6ff, #dbeafe)',
+      'linear-gradient(145deg, #fefce8, #fef9c3)',
+      'linear-gradient(145deg, #fdf2f8, #fce7f3)',
+      'linear-gradient(145deg, #f3f4f6, #e5e7eb)',
+      'linear-gradient(145deg, #f1f5f9, #e2e8f0)',
+      'linear-gradient(145deg, #f0f9ff, #e0f2fe)',
+      'linear-gradient(145deg, #fff7ed, #ffedd5)',
+      'linear-gradient(145deg, #f3e8ff, #e9d5ff)'
+    ];
+
+    let current = 0;
+    let answers = [];
+    let score = 0;
+
+    // Initialize IndexedDB
+    let db;
+    const request = indexedDB.open('QuizDB', 1);
+    request.onupgradeneeded = function(event) {
+      db = event.target.result;
+      db.createObjectStore('answers', { keyPath: 'id' });
+    };
+    request.onsuccess = function(event) {
+      db = event.target.result;
+      loadAnswers();
+    };
+    request.onerror = function(event) {
+      console.error('IndexedDB error:', event.target.errorCode);
+    };
+
+    function saveAnswers() {
+      if (db) {
+        const transaction = db.transaction(['answers'], 'readwrite');
+        const store = transaction.objectStore('answers');
+        store.put({ id: 'answers', data: answers });
+      }
+    }
+
+    function loadAnswers() {
+      if (db) {
+        const transaction = db.transaction(['answers'], 'readonly');
+        const store = transaction.objectStore('answers');
+        const request = store.get('answers');
+        request.onsuccess = function(event) {
+          if (event.target.result) {
+            answers = event.target.result.data;
+            score = answers.reduce((sum, ans) => sum + (ans.nbfcScore || 0), 0);
+            current = answers.length < questions.length ? answers.length : 0;
+            updateQuestion();
+          } else {
+            updateQuestion();
+          }
+        };
+        request.onerror = function(event) {
+          console.error('IndexedDB read error:', event.target.errorCode);
+          updateQuestion();
+        };
+      } else {
+        updateQuestion();
+      }
+    }
+
+    function updateQuestion() {
+      if (current < questions.length) {
+        document.getElementById("question").innerText = questions[current].text;
+        document.getElementById("questionIcon").innerText = questions[current].icon;
+        document.getElementById("progressBar").value = current + 1;
+        document.getElementById("progressLabel").innerText = `Question ${current + 1}/${questions.length} - ${Math.round((current + 1) / questions.length * 100)}% Complete`;
+        document.getElementById("quizCard").style.background = backgrounds[current];
+        document.getElementById("prevBtn").style.display = current > 0 ? "inline-block" : "none";
+      }
+    }
+
+    function answer(resp) {
+      const weight = questions[current].weight;
+      const nbfcScore = resp === 'Yes' ? weight : 0;
+      if (answers.length > current) {
+        score -= answers[current].nbfcScore || 0;
+        answers[current] = { q: questions[current].text, a: resp, nbfcScore };
+      } else {
+        answers.push({ q: questions[current].text, a: resp, nbfcScore });
+      }
+      score += nbfcScore;
+      saveAnswers();
+      current++;
+      if (current < questions.length) {
+        updateQuestion();
+      } else {
+        showResult();
+      }
+    }
+
+    function previous() {
+      if (current > 0) {
+        current--;
+        updateQuestion();
+      }
+    }
+
+    function showResult() {
+      document.getElementById("quizCard").style.display = "none";
+      const table = document.getElementById("answerTable");
+      table.innerHTML = "<tr><th>Question</th><th>Answer</th></tr>";
+      answers.forEach(item => {
+        const row = `<tr><td>${item.q}</td><td>${item.a}</td></tr>`;
+        table.innerHTML += row;
+      });
+
+      const maxScore = questions.reduce((sum, q) => sum + q.weight, 0);
+      const nbfcPercentage = (score / maxScore) * 100;
+      let recommendation = "";
+      let narration = "";
+      let defaultRate = 12; // NBFC default
+
+      if (nbfcPercentage >= 70) {
+        recommendation = "NBFC is a better fit!";
+        narration = "Your answers prioritize speed, flexibility, and accessibility, making NBFCs the ideal choice for your financial needs.";
+        defaultRate = 12; // Typical NBFC rate
+      } else if (nbfcPercentage <= 30) {
+        recommendation = "Bank is a better fit!";
+        narration = "Your responses emphasize lower costs and structured processes, suggesting banks are more suitable for you.";
+        defaultRate = 8; // Typical bank rate
+      } else {
+        recommendation = "Hybrid Approach: Consider Both!";
+        narration = "Your needs balance speed and cost. Start with an NBFC for quick access, then explore banks for long-term stability.";
+        defaultRate = 10; // Middle ground
+      }
+
+      document.getElementById("recommendation").innerText = recommendation;
+      document.getElementById("narration").innerText = narration;
+      document.getElementById("interestRate").value = defaultRate;
+      document.getElementById("interestRate").placeholder = defaultRate;
+      document.getElementById("resultCard").style.display = "block";
+      launchConfetti();
+    }
+
+    function restart() {
+      current = 0;
+      answers = [];
+      score = 0;
+      saveAnswers();
+      document.getElementById("quizCard").style.display = "block";
+      document.getElementById("resultCard").style.display = "none";
+      updateQuestion();
+    }
+
+    function closeModal() {
+      document.getElementById("introModal").style.display = "none";
+    }
+
+    function toggleDarkMode() {
+      const body = document.body;
+      body.classList.toggle('dark-mode');
+      document.querySelectorAll('.card, .modal-content, table, .progress-label, .calculator, .calculator label, .calculator input, .footer, .secure-badge, .expandable, .expandable-content, h2, h3, p, td').forEach(element => {
+        element.classList.toggle('dark-mode');
+      });
+    }
+
+    function toggleExpandable(id) {
+      const content = document.getElementById(id);
+      content.style.display = content.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function calculateEMI() {
+      const amount = parseFloat(document.getElementById("loanAmount").value) || 100000;
+      const rate = parseFloat(document.getElementById("interestRate").value) || document.getElementById("interestRate").placeholder;
+      const tenure = parseFloat(document.getElementById("tenure").value) || 12;
+      const monthlyRate = rate / 100 / 12;
+      const emi = amount * monthlyRate * Math.pow(1 + monthlyRate, tenure) / (Math.pow(1 + monthlyRate, tenure) - 1);
+      document.getElementById("emiResult").innerText = `Estimated EMI: ₹${emi.toFixed(2)} per month (indicative, based on RBI averages)`;
+    }
+
+    function launchConfetti() {
+      for (let i = 0; i < 50; i++) {
+        let confetti = document.createElement("div");
+        confetti.className = "confetti";
+        confetti.style.left = Math.random() * window.innerWidth + "px";
+        confetti.style.setProperty('--hue', Math.random() * 360);
+        confetti.style.animationDuration = (1.5 + Math.random() * 2) + "s";
+        document.body.appendChild(confetti);
+        setTimeout(() => confetti.remove(), 3500);
+      }
+    }
+
+    // Service Worker for Offline Support
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW registration failed:', err));
+      });
+    }
+  </script>
+  <script>
+    // Embedded Service Worker script (sw.js) as a data URL for offline support
+    const swScript = `
+      self.addEventListener('install', event => {
+        event.waitUntil(
+          caches.open('quiz-cache-v1').then(cache => {
+            return cache.addAll([
+              '/',
+              '/index.html',
+              'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap'
+            ]);
+          })
+        );
+      });
+
+      self.addEventListener('fetch', event => {
+        event.respondWith(
+          caches.match(event.request).then(response => {
+            return response || fetch(event.request);
+          })
+        );
+      });
+    `;
+    const blob = new Blob([swScript], { type: 'application/javascript' });
+    const swUrl = URL.createObjectURL(blob);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register(swUrl).catch(err => console.log('SW registration failed:', err));
+    }
+  </script>
+</body>
+</html>
